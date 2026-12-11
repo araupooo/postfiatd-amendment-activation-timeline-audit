@@ -12,17 +12,14 @@ trusting any committed output file.
 
 ## 1. Clone the published repository
 
-The publication repository URL and immutable pack commit are **publication
-prerequisites** — they do not exist yet at the time this file was written,
-and no commit hash has been invented here. Fill them in when the
-repository is published:
+The publication repository URL and immutable pack commit:
 
 ```
-# Repository URL: <REPO>   (to be filled on publication)
-# Pack commit:    <COMMIT> (to be filled on publication)
-git clone <REPO> amendment-activation-pack
+# Repository URL: https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit
+# Pack commit:    ce6aa690033ba97e920fe96d3b514f2db518acb6
+git clone https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit amendment-activation-pack
 cd amendment-activation-pack
-git checkout <COMMIT>
+git checkout ce6aa690033ba97e920fe96d3b514f2db518acb6
 git status   # must be clean
 ```
 

@@ -3,65 +3,57 @@
 Pinned postfiatd commit: `0085a1ff885d6a446369cf73a4430f75af22be55`
 Postfiatd repository: `https://github.com/postfiatorg/postfiatd`
 
-## Publication prerequisites (to be filled when the repository exists)
+## Publication
 
-- Pack repository URL: **`<REPO>` — not yet published; fill in the public
-  repository URL when it is created.**
-- Pack commit: **`<COMMIT>` — not yet published; fill in the immutable
-  commit hash when the pack is committed.**
-- Landing page URL: **`<REPO>` rendered at
-  `https://<owner>.github.io/<repo>/` — fill in when GitHub Pages is
-  enabled.**
-- CI run URL: **fill in the Actions run URL when the first CI run passes.**
+- Pack repository URL: `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit`
+- Pack commit: `ce6aa690033ba97e920fe96d3b514f2db518acb6`
+- Landing page URL: `https://araupooo.github.io/postfiatd-amendment-activation-timeline-audit/`
+- CI run URL: `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/actions/runs/48871081923` (completed, success)
 
-Until those are filled, every `<REPO>` / `<COMMIT>` template in this pack
-refers to the publication repository and commit described above. No commit
-hash has been invented anywhere in this pack.
+Every permalink in this pack is resolved against the repository URL and
+commit above. No commit hash has been invented anywhere in this pack.
 
-## How to use the templates
+## How to use the permalinks
 
-Replace `<REPO>` with the repository URL (e.g.
-`https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit`)
-and `<COMMIT>` with the full 40-character commit hash. A blob permalink
-then looks like:
+A blob permalink looks like:
 
 ```
-<REPO>/blob/<COMMIT>/amendment-activation-report.md
+https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/amendment-activation-report.md
 ```
 
 A raw-log permalink looks like:
 
 ```
-<REPO>/raw/<COMMIT>/scripts/outputs/threshold_table.txt
+https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/raw/ce6aa690033ba97e920fe96d3b514f2db518acb6/scripts/outputs/threshold_table.txt
 ```
 
-## Pack-file permalinks (templates)
+## Pack-file permalinks
 
-| File | Blob permalink template |
+| File | Blob permalink |
 |---|---|
-| `README.md` | `<REPO>/blob/<COMMIT>/README.md` |
-| `amendment-activation-report.md` | `<REPO>/blob/<COMMIT>/amendment-activation-report.md` |
-| `timeline-model.md` | `<REPO>/blob/<COMMIT>/timeline-model.md` |
-| `failure-modes.md` | `<REPO>/blob/<COMMIT>/failure-modes.md` |
-| `claim-evidence-index.md` | `<REPO>/blob/<COMMIT>/claim-evidence-index.md` |
-| `PERMALINKS.md` | `<REPO>/blob/<COMMIT>/PERMALINKS.md` |
-| `fresh-clone-repro.md` | `<REPO>/blob/<COMMIT>/fresh-clone-repro.md` |
-| `index.html` | `<REPO>/blob/<COMMIT>/index.html` |
-| `scripts/threshold_sim.py` | `<REPO>/blob/<COMMIT>/scripts/threshold_sim.py` |
-| `scripts/run_all.sh` | `<REPO>/blob/<COMMIT>/scripts/run_all.sh` |
-| `scripts/outputs/threshold_table.txt` | `<REPO>/blob/<COMMIT>/scripts/outputs/threshold_table.txt` |
-| `scripts/outputs/disagreement.txt` | `<REPO>/blob/<COMMIT>/scripts/outputs/disagreement.txt` |
-| `scripts/outputs/midvote_sensitivity.txt` | `<REPO>/blob/<COMMIT>/scripts/outputs/midvote_sensitivity.txt` |
-| `scripts/outputs/timeline_scenarios.txt` | `<REPO>/blob/<COMMIT>/scripts/outputs/timeline_scenarios.txt` |
-| `scripts/outputs/edge_cases.txt` | `<REPO>/blob/<COMMIT>/scripts/outputs/edge_cases.txt` |
-| `scripts/outputs/SHA256SUMS` | `<REPO>/blob/<COMMIT>/scripts/outputs/SHA256SUMS` |
-| `scripts/outputs/run_all_run1.log` | `<REPO>/blob/<COMMIT>/scripts/outputs/run_all_run1.log` |
-| `scripts/outputs/run_all_run2.log` | `<REPO>/blob/<COMMIT>/scripts/outputs/run_all_run2.log` |
-| `scripts/outputs/two-run-comparison.txt` | `<REPO>/blob/<COMMIT>/scripts/outputs/two-run-comparison.txt` |
-| `.github/workflows/ci.yml` | `<REPO>/blob/<COMMIT>/.github/workflows/ci.yml` |
+| `README.md` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/README.md` |
+| `amendment-activation-report.md` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/amendment-activation-report.md` |
+| `timeline-model.md` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/timeline-model.md` |
+| `failure-modes.md` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/failure-modes.md` |
+| `claim-evidence-index.md` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/claim-evidence-index.md` |
+| `PERMALINKS.md` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/PERMALINKS.md` |
+| `fresh-clone-repro.md` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/fresh-clone-repro.md` |
+| `index.html` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/index.html` |
+| `scripts/threshold_sim.py` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/scripts/threshold_sim.py` |
+| `scripts/run_all.sh` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/scripts/run_all.sh` |
+| `scripts/outputs/threshold_table.txt` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/scripts/outputs/threshold_table.txt` |
+| `scripts/outputs/disagreement.txt` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/scripts/outputs/disagreement.txt` |
+| `scripts/outputs/midvote_sensitivity.txt` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/scripts/outputs/midvote_sensitivity.txt` |
+| `scripts/outputs/timeline_scenarios.txt` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/scripts/outputs/timeline_scenarios.txt` |
+| `scripts/outputs/edge_cases.txt` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/scripts/outputs/edge_cases.txt` |
+| `scripts/outputs/SHA256SUMS` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/scripts/outputs/SHA256SUMS` |
+| `scripts/outputs/run_all_run1.log` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/scripts/outputs/run_all_run1.log` |
+| `scripts/outputs/run_all_run2.log` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/scripts/outputs/run_all_run2.log` |
+| `scripts/outputs/two-run-comparison.txt` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/scripts/outputs/two-run-comparison.txt` |
+| `.github/workflows/ci.yml` | `https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/blob/ce6aa690033ba97e920fe96d3b514f2db518acb6/.github/workflows/ci.yml` |
 
 Raw-log permalinks use `/raw/` instead of `/blob/` with the same path, e.g.
-`<REPO>/raw/<COMMIT>/scripts/outputs/threshold_table.txt`.
+`https://github.com/araupooo/postfiatd-amendment-activation-timeline-audit/raw/ce6aa690033ba97e920fe96d3b514f2db518acb6/scripts/outputs/threshold_table.txt`.
 
 ## Postfiatd source permalinks (pinned commit; ten blobs verified remotely)
 
