@@ -1,0 +1,25 @@
+Edge cases and explicit unknowns
+
+E-1  N = 0 (no trusted validations counted).
+     computeThreshold returns 1 in both branches, but passes() can never return true: the votes map is empty, so the lookup fails (AmendmentTable.cpp:360-365: votes_.find then the votes_.end() check at :364-365). In addition, doVoting is gated on validations >= quorum (RCLConsensus.cpp:371), so no vote is tallied at all. REQUIRED: none can pass. Status: verified from pinned code.
+
+E-2  N = 1 (single trusted validator).
+     Both branches require 1 of 1 (100%). The one-validator exception (AmendmentTable.cpp:372-374: trustedValidations_ == 1 => >=) makes the fixed branch identical to the legacy branch here. A lone validator can enable an amendment unilaterally after the hold. Status: verified from pinned code.
+
+E-3  Quorum gate (validations < quorum).
+     doVoting runs only if the negative-UNL-filtered trusted validations for the flag ledger's parent meet quorum (RCLConsensus.cpp:364-375, gate :371). The quorum value comes from ValidatorList::calculateQuorum (ValidatorList.cpp:1845-1935), in order: (1) an explicitly configured minimum quorum — the --quorum command-line option (Main.cpp:373-375, "Override the minimum validation quorum"), wired via config VALIDATION_QUORUM (Config.h:208; Application.cpp:432-438) — is returned first (:1851-1856); (2) if too many configured publisher lists are unavailable, quorum is disabled by returning size_t::max() (:1859-1895); (3) otherwise the DEFAULT calculated branch applies: max(ceil(effectiveUnlSize * 0.67), ceil(unlSize * 0.6)) (:1930-1934), with a code comment (:1898-1900) stating the original XRPL uses 80% but this fork uses 67% for devnet/testnet and that mainnet should revert to 80%. The 67%/60% figures are therefore the default calculated branch only — not an unconditional quorum rule. The quorum value is network- and configuration-dependent; the simulator does not compute it. Status: verified from pinned code; the live-network quorum value is NOT determined here.
+
+E-4  Vote expiry (24h silence).
+     A trusted validator unheard from for 24h has its recorded votes cleared AND its record removed from N: recordVotes resets the record's timeout and clears its up-votes (AmendmentTable.cpp:240-246; expiresAfter = 24h at :172), and getVotes counts a validator in available/N only if its record has a timeout (:266-284). The timeout is close(F-1) + 24h: the closeTime supplied to recordVotes is the tallying flag ledger F's parentCloseTime, i.e. close of the voting ledger F-1 (AmendmentTable.h:154-170; Ledger.h:128; Ledger.cpp:306), assigned during the eligible call building F+1. Expiry is evaluated only on a subsequent eligible recordVotes call (inside doVoting at a flag ledger, quorum gate met) using strict closeTime > timeout — there is no absolute "at most 24h" removal time independent of tally/quorum availability. Cached silence before expiry has no effect on the tally. At the minimal passing count, one supporter expiring breaks the majority pre-fix at N = 1, 2, 5, 10, 15, 20, 25, 30, 35 and post-fix at N = 1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34, and keeps it everywhere else; one non-supporter expiring never breaks it in either branch (see midvote_sensitivity.txt Part C). A validator removed from the trusted set loses its record immediately (trustChanged, AmendmentTable.cpp:120-145). Status: verified from pinned code.
+
+E-5  Configurable hold (minimum 15 minutes).
+     [amendment_majority_time] accepts minutes/hours/days/weeks (Config.cpp:872-897); values below 15 minutes are rejected. The hold is node-local configuration, so different nodes may enforce different holds. The default hold is exactly two weeks only under the stated default configuration. Status: verified from pinned code.
+
+E-6  Unsupported-amendment warning (firstUnsupportedExpected_).
+     When an amendment this node does not support reaches majority, the node logs "Upgrade before <majorityTime + majorityTime_> to prevent your server from becoming amendment blocked" (LedgerMaster.cpp:315-340; doValidatedLedger, AmendmentTable.cpp:955-989). The date shown is the earliest unsupported majority time plus the hold — a predicted deadline, not a guarantee of network-wide activation (which still depends on support, quorum, and consensus). Status: verified from pinned code.
+
+E-7  Which branch is live on a given network.
+     NOT determined. The pack documents the procedure to determine it (timeline-model.md) and does not assert an answer for any network.
+
+E-8  Ledger-close cadence.
+     NOT measured. The timeline model converts flag-ledger counts to wall clock only via the xrpl.org statement that flag ledgers are "typically about 15 minutes apart" (an approximation). No per-ledger close-time claim is made.

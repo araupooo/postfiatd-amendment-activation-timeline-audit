@@ -1,0 +1,40 @@
+Branch disagreements — N where the two branches demand different vote counts
+
+Disagreeing N: 26 of 35 (N = 1..35)
+Agreeing N:    9 of 35
+
+  N  req_pre req_post  gap  direction
+  2        1        2  +1  post stricter (+1 votes)
+  3        2        3  +1  post stricter (+1 votes)
+  5        3        4  +1  post stricter (+1 votes)
+  6        4        5  +1  post stricter (+1 votes)
+ 13       10        9  -1  pre stricter (+1 votes)
+ 14       11       10  -1  pre stricter (+1 votes)
+ 16       12       11  -1  pre stricter (+1 votes)
+ 17       13       12  -1  pre stricter (+1 votes)
+ 18       14       13  -1  pre stricter (+1 votes)
+ 19       15       13  -2  pre stricter (+2 votes)
+ 20       15       14  -1  pre stricter (+1 votes)
+ 21       16       15  -1  pre stricter (+1 votes)
+ 22       17       15  -2  pre stricter (+2 votes)
+ 23       18       16  -2  pre stricter (+2 votes)
+ 24       19       17  -2  pre stricter (+2 votes)
+ 25       19       17  -2  pre stricter (+2 votes)
+ 26       20       18  -2  pre stricter (+2 votes)
+ 27       21       19  -2  pre stricter (+2 votes)
+ 28       22       19  -3  pre stricter (+3 votes)
+ 29       23       20  -3  pre stricter (+3 votes)
+ 30       23       21  -2  pre stricter (+2 votes)
+ 31       24       21  -3  pre stricter (+3 votes)
+ 32       25       22  -3  pre stricter (+3 votes)
+ 33       26       23  -3  pre stricter (+3 votes)
+ 34       27       23  -4  pre stricter (+4 votes)
+ 35       27       24  -3  pre stricter (+3 votes)
+
+Agreeing N: 1, 4, 7, 8, 9, 10, 11, 12, 15
+
+Reading:
+- For N = 2, 3, 5, 6 the post-fix branch is STRICTER: it demands unanimity or near-unanimity (N = 2: 2 of 2, N = 3: 3 of 3) where the legacy branch demands 1, 2, 3, 4 votes.
+- For N >= 13 the pre-fix branch is STRICTER at every disagreeing N: the legacy rule demands 1-4 more votes than the fixed rule (gap 1 at N = 13, 14, 16, 17, 18, 20, 21; gap 2 at N = 19, 22, 23, 24, 25, 26, 27, 30; gap 3 at N = 28, 29, 31, 32, 33, 35; largest gap: 4 votes at N = 34, 27 vs 23).
+- The branches agree at N = 1, 4, 7, 8, 9, 10, 11, 12, 15.
+- Consequence: an amendment that has majority under one branch may not have it under the other. A fixAmendmentMajorityCalc transition mid-vote can therefore gain or lose a majority without any validator changing its vote (see midvote_sensitivity.txt).

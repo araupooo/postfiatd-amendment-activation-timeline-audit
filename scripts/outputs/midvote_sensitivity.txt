@@ -1,0 +1,564 @@
+Mid-vote sensitivity — threshold recomputation when N changes
+
+Mechanism (AmendmentTable.cpp:343-357): the AmendmentSet is built fresh at every doVoting call from the currently counted trusted validations, so the threshold is recomputed from the current N at every flag ledger. A vote count that passed under the old N keeps the majority clock running only if it still passes under the new N; otherwise doVoting proposes tfLostMajority and, when that pseudo-transaction is applied in a closed ledger, the on-ledger majority entry is removed (Change.cpp:314-338, 374-379), resetting the two-week clock.
+
+Part A — N changes by -2..+2 (staying inside 0..35), evaluated at the old minimal passing vote count, with an explicit departing-supporter model:
+  Shrinkage: d validators leave the trusted set; s of them were supporters (s ranges over every feasible value — the departing non-supporters cannot exceed the non-supporters that exist). New votes = old_req - s, new N = N - d.
+  Growth: a validators join and are heard not voting up on this amendment (majority-hostile case); new votes = old_req, new N = N + a. Before they are heard they do not count in N; if they vote up, the majority trivially survives.
+  A tally outcome below is a local tally result: a lost tally proposes tfLostMajority; the on-ledger entry is removed only when that proposal is applied in a closed ledger. Quorum and proposal-inclusion assumptions: the tally runs (validations >= quorum at the flag ledger, RCLConsensus.cpp:371) and the resulting pseudo-transaction is included in the agreed set.
+  N -> N'  branch  depart_sup  old_req new_votes new_req  still pass?  clock
+  1 ->  0  pre     s=1               1         0      --  no            RESETS (tfLostMajority)
+  1 ->  0  post    s=1               1         0      --  no            RESETS (tfLostMajority)
+  1 ->  2  pre     -                 1         1       1  yes           keeps running
+  1 ->  2  post    -                 1         1       2  no            RESETS (tfLostMajority)
+  1 ->  3  pre     -                 1         1       2  no            RESETS (tfLostMajority)
+  1 ->  3  post    -                 1         1       3  no            RESETS (tfLostMajority)
+  2 ->  0  pre     s=1               1         0      --  no            RESETS (tfLostMajority)
+  2 ->  0  post    s=2               2         0      --  no            RESETS (tfLostMajority)
+  2 ->  1  pre     s=0               1         1       1  yes           keeps running
+  2 ->  1  pre     s=1               1         0       1  no            RESETS (tfLostMajority)
+  2 ->  1  post    s=1               2         1       1  yes           keeps running
+  2 ->  3  pre     -                 1         1       2  no            RESETS (tfLostMajority)
+  2 ->  3  post    -                 2         2       3  no            RESETS (tfLostMajority)
+  2 ->  4  pre     -                 1         1       3  no            RESETS (tfLostMajority)
+  2 ->  4  post    -                 2         2       3  no            RESETS (tfLostMajority)
+  3 ->  1  pre     s=1               2         1       1  yes           keeps running
+  3 ->  1  pre     s=2               2         0       1  no            RESETS (tfLostMajority)
+  3 ->  1  post    s=2               3         1       1  yes           keeps running
+  3 ->  2  pre     s=0               2         2       1  yes           keeps running
+  3 ->  2  pre     s=1               2         1       1  yes           keeps running
+  3 ->  2  post    s=1               3         2       2  yes           keeps running
+  3 ->  4  pre     -                 2         2       3  no            RESETS (tfLostMajority)
+  3 ->  4  post    -                 3         3       3  yes           keeps running
+  3 ->  5  pre     -                 2         2       3  no            RESETS (tfLostMajority)
+  3 ->  5  post    -                 3         3       4  no            RESETS (tfLostMajority)
+  4 ->  2  pre     s=1               3         2       1  yes           keeps running
+  4 ->  2  pre     s=2               3         1       1  yes           keeps running
+  4 ->  2  post    s=1               3         2       2  yes           keeps running
+  4 ->  2  post    s=2               3         1       2  no            RESETS (tfLostMajority)
+  4 ->  3  pre     s=0               3         3       2  yes           keeps running
+  4 ->  3  pre     s=1               3         2       2  yes           keeps running
+  4 ->  3  post    s=0               3         3       3  yes           keeps running
+  4 ->  3  post    s=1               3         2       3  no            RESETS (tfLostMajority)
+  4 ->  5  pre     -                 3         3       3  yes           keeps running
+  4 ->  5  post    -                 3         3       4  no            RESETS (tfLostMajority)
+  4 ->  6  pre     -                 3         3       4  no            RESETS (tfLostMajority)
+  4 ->  6  post    -                 3         3       5  no            RESETS (tfLostMajority)
+  5 ->  3  pre     s=0               3         3       2  yes           keeps running
+  5 ->  3  pre     s=1               3         2       2  yes           keeps running
+  5 ->  3  pre     s=2               3         1       2  no            RESETS (tfLostMajority)
+  5 ->  3  post    s=1               4         3       3  yes           keeps running
+  5 ->  3  post    s=2               4         2       3  no            RESETS (tfLostMajority)
+  5 ->  4  pre     s=0               3         3       3  yes           keeps running
+  5 ->  4  pre     s=1               3         2       3  no            RESETS (tfLostMajority)
+  5 ->  4  post    s=0               4         4       3  yes           keeps running
+  5 ->  4  post    s=1               4         3       3  yes           keeps running
+  5 ->  6  pre     -                 3         3       4  no            RESETS (tfLostMajority)
+  5 ->  6  post    -                 4         4       5  no            RESETS (tfLostMajority)
+  5 ->  7  pre     -                 3         3       5  no            RESETS (tfLostMajority)
+  5 ->  7  post    -                 4         4       5  no            RESETS (tfLostMajority)
+  6 ->  4  pre     s=0               4         4       3  yes           keeps running
+  6 ->  4  pre     s=1               4         3       3  yes           keeps running
+  6 ->  4  pre     s=2               4         2       3  no            RESETS (tfLostMajority)
+  6 ->  4  post    s=1               5         4       3  yes           keeps running
+  6 ->  4  post    s=2               5         3       3  yes           keeps running
+  6 ->  5  pre     s=0               4         4       3  yes           keeps running
+  6 ->  5  pre     s=1               4         3       3  yes           keeps running
+  6 ->  5  post    s=0               5         5       4  yes           keeps running
+  6 ->  5  post    s=1               5         4       4  yes           keeps running
+  6 ->  7  pre     -                 4         4       5  no            RESETS (tfLostMajority)
+  6 ->  7  post    -                 5         5       5  yes           keeps running
+  6 ->  8  pre     -                 4         4       6  no            RESETS (tfLostMajority)
+  6 ->  8  post    -                 5         5       6  no            RESETS (tfLostMajority)
+  7 ->  5  pre     s=0               5         5       3  yes           keeps running
+  7 ->  5  pre     s=1               5         4       3  yes           keeps running
+  7 ->  5  pre     s=2               5         3       3  yes           keeps running
+  7 ->  5  post    s=0               5         5       4  yes           keeps running
+  7 ->  5  post    s=1               5         4       4  yes           keeps running
+  7 ->  5  post    s=2               5         3       4  no            RESETS (tfLostMajority)
+  7 ->  6  pre     s=0               5         5       4  yes           keeps running
+  7 ->  6  pre     s=1               5         4       4  yes           keeps running
+  7 ->  6  post    s=0               5         5       5  yes           keeps running
+  7 ->  6  post    s=1               5         4       5  no            RESETS (tfLostMajority)
+  7 ->  8  pre     -                 5         5       6  no            RESETS (tfLostMajority)
+  7 ->  8  post    -                 5         5       6  no            RESETS (tfLostMajority)
+  7 ->  9  pre     -                 5         5       7  no            RESETS (tfLostMajority)
+  7 ->  9  post    -                 5         5       7  no            RESETS (tfLostMajority)
+  8 ->  6  pre     s=0               6         6       4  yes           keeps running
+  8 ->  6  pre     s=1               6         5       4  yes           keeps running
+  8 ->  6  pre     s=2               6         4       4  yes           keeps running
+  8 ->  6  post    s=0               6         6       5  yes           keeps running
+  8 ->  6  post    s=1               6         5       5  yes           keeps running
+  8 ->  6  post    s=2               6         4       5  no            RESETS (tfLostMajority)
+  8 ->  7  pre     s=0               6         6       5  yes           keeps running
+  8 ->  7  pre     s=1               6         5       5  yes           keeps running
+  8 ->  7  post    s=0               6         6       5  yes           keeps running
+  8 ->  7  post    s=1               6         5       5  yes           keeps running
+  8 ->  9  pre     -                 6         6       7  no            RESETS (tfLostMajority)
+  8 ->  9  post    -                 6         6       7  no            RESETS (tfLostMajority)
+  8 -> 10  pre     -                 6         6       7  no            RESETS (tfLostMajority)
+  8 -> 10  post    -                 6         6       7  no            RESETS (tfLostMajority)
+  9 ->  7  pre     s=0               7         7       5  yes           keeps running
+  9 ->  7  pre     s=1               7         6       5  yes           keeps running
+  9 ->  7  pre     s=2               7         5       5  yes           keeps running
+  9 ->  7  post    s=0               7         7       5  yes           keeps running
+  9 ->  7  post    s=1               7         6       5  yes           keeps running
+  9 ->  7  post    s=2               7         5       5  yes           keeps running
+  9 ->  8  pre     s=0               7         7       6  yes           keeps running
+  9 ->  8  pre     s=1               7         6       6  yes           keeps running
+  9 ->  8  post    s=0               7         7       6  yes           keeps running
+  9 ->  8  post    s=1               7         6       6  yes           keeps running
+  9 -> 10  pre     -                 7         7       7  yes           keeps running
+  9 -> 10  post    -                 7         7       7  yes           keeps running
+  9 -> 11  pre     -                 7         7       8  no            RESETS (tfLostMajority)
+  9 -> 11  post    -                 7         7       8  no            RESETS (tfLostMajority)
+ 10 ->  8  pre     s=0               7         7       6  yes           keeps running
+ 10 ->  8  pre     s=1               7         6       6  yes           keeps running
+ 10 ->  8  pre     s=2               7         5       6  no            RESETS (tfLostMajority)
+ 10 ->  8  post    s=0               7         7       6  yes           keeps running
+ 10 ->  8  post    s=1               7         6       6  yes           keeps running
+ 10 ->  8  post    s=2               7         5       6  no            RESETS (tfLostMajority)
+ 10 ->  9  pre     s=0               7         7       7  yes           keeps running
+ 10 ->  9  pre     s=1               7         6       7  no            RESETS (tfLostMajority)
+ 10 ->  9  post    s=0               7         7       7  yes           keeps running
+ 10 ->  9  post    s=1               7         6       7  no            RESETS (tfLostMajority)
+ 10 -> 11  pre     -                 7         7       8  no            RESETS (tfLostMajority)
+ 10 -> 11  post    -                 7         7       8  no            RESETS (tfLostMajority)
+ 10 -> 12  pre     -                 7         7       9  no            RESETS (tfLostMajority)
+ 10 -> 12  post    -                 7         7       9  no            RESETS (tfLostMajority)
+ 11 ->  9  pre     s=0               8         8       7  yes           keeps running
+ 11 ->  9  pre     s=1               8         7       7  yes           keeps running
+ 11 ->  9  pre     s=2               8         6       7  no            RESETS (tfLostMajority)
+ 11 ->  9  post    s=0               8         8       7  yes           keeps running
+ 11 ->  9  post    s=1               8         7       7  yes           keeps running
+ 11 ->  9  post    s=2               8         6       7  no            RESETS (tfLostMajority)
+ 11 -> 10  pre     s=0               8         8       7  yes           keeps running
+ 11 -> 10  pre     s=1               8         7       7  yes           keeps running
+ 11 -> 10  post    s=0               8         8       7  yes           keeps running
+ 11 -> 10  post    s=1               8         7       7  yes           keeps running
+ 11 -> 12  pre     -                 8         8       9  no            RESETS (tfLostMajority)
+ 11 -> 12  post    -                 8         8       9  no            RESETS (tfLostMajority)
+ 11 -> 13  pre     -                 8         8      10  no            RESETS (tfLostMajority)
+ 11 -> 13  post    -                 8         8       9  no            RESETS (tfLostMajority)
+ 12 -> 10  pre     s=0               9         9       7  yes           keeps running
+ 12 -> 10  pre     s=1               9         8       7  yes           keeps running
+ 12 -> 10  pre     s=2               9         7       7  yes           keeps running
+ 12 -> 10  post    s=0               9         9       7  yes           keeps running
+ 12 -> 10  post    s=1               9         8       7  yes           keeps running
+ 12 -> 10  post    s=2               9         7       7  yes           keeps running
+ 12 -> 11  pre     s=0               9         9       8  yes           keeps running
+ 12 -> 11  pre     s=1               9         8       8  yes           keeps running
+ 12 -> 11  post    s=0               9         9       8  yes           keeps running
+ 12 -> 11  post    s=1               9         8       8  yes           keeps running
+ 12 -> 13  pre     -                 9         9      10  no            RESETS (tfLostMajority)
+ 12 -> 13  post    -                 9         9       9  yes           keeps running
+ 12 -> 14  pre     -                 9         9      11  no            RESETS (tfLostMajority)
+ 12 -> 14  post    -                 9         9      10  no            RESETS (tfLostMajority)
+ 13 -> 11  pre     s=0              10        10       8  yes           keeps running
+ 13 -> 11  pre     s=1              10         9       8  yes           keeps running
+ 13 -> 11  pre     s=2              10         8       8  yes           keeps running
+ 13 -> 11  post    s=0               9         9       8  yes           keeps running
+ 13 -> 11  post    s=1               9         8       8  yes           keeps running
+ 13 -> 11  post    s=2               9         7       8  no            RESETS (tfLostMajority)
+ 13 -> 12  pre     s=0              10        10       9  yes           keeps running
+ 13 -> 12  pre     s=1              10         9       9  yes           keeps running
+ 13 -> 12  post    s=0               9         9       9  yes           keeps running
+ 13 -> 12  post    s=1               9         8       9  no            RESETS (tfLostMajority)
+ 13 -> 14  pre     -                10        10      11  no            RESETS (tfLostMajority)
+ 13 -> 14  post    -                 9         9      10  no            RESETS (tfLostMajority)
+ 13 -> 15  pre     -                10        10      11  no            RESETS (tfLostMajority)
+ 13 -> 15  post    -                 9         9      11  no            RESETS (tfLostMajority)
+ 14 -> 12  pre     s=0              11        11       9  yes           keeps running
+ 14 -> 12  pre     s=1              11        10       9  yes           keeps running
+ 14 -> 12  pre     s=2              11         9       9  yes           keeps running
+ 14 -> 12  post    s=0              10        10       9  yes           keeps running
+ 14 -> 12  post    s=1              10         9       9  yes           keeps running
+ 14 -> 12  post    s=2              10         8       9  no            RESETS (tfLostMajority)
+ 14 -> 13  pre     s=0              11        11      10  yes           keeps running
+ 14 -> 13  pre     s=1              11        10      10  yes           keeps running
+ 14 -> 13  post    s=0              10        10       9  yes           keeps running
+ 14 -> 13  post    s=1              10         9       9  yes           keeps running
+ 14 -> 15  pre     -                11        11      11  yes           keeps running
+ 14 -> 15  post    -                10        10      11  no            RESETS (tfLostMajority)
+ 14 -> 16  pre     -                11        11      12  no            RESETS (tfLostMajority)
+ 14 -> 16  post    -                10        10      11  no            RESETS (tfLostMajority)
+ 15 -> 13  pre     s=0              11        11      10  yes           keeps running
+ 15 -> 13  pre     s=1              11        10      10  yes           keeps running
+ 15 -> 13  pre     s=2              11         9      10  no            RESETS (tfLostMajority)
+ 15 -> 13  post    s=0              11        11       9  yes           keeps running
+ 15 -> 13  post    s=1              11        10       9  yes           keeps running
+ 15 -> 13  post    s=2              11         9       9  yes           keeps running
+ 15 -> 14  pre     s=0              11        11      11  yes           keeps running
+ 15 -> 14  pre     s=1              11        10      11  no            RESETS (tfLostMajority)
+ 15 -> 14  post    s=0              11        11      10  yes           keeps running
+ 15 -> 14  post    s=1              11        10      10  yes           keeps running
+ 15 -> 16  pre     -                11        11      12  no            RESETS (tfLostMajority)
+ 15 -> 16  post    -                11        11      11  yes           keeps running
+ 15 -> 17  pre     -                11        11      13  no            RESETS (tfLostMajority)
+ 15 -> 17  post    -                11        11      12  no            RESETS (tfLostMajority)
+ 16 -> 14  pre     s=0              12        12      11  yes           keeps running
+ 16 -> 14  pre     s=1              12        11      11  yes           keeps running
+ 16 -> 14  pre     s=2              12        10      11  no            RESETS (tfLostMajority)
+ 16 -> 14  post    s=0              11        11      10  yes           keeps running
+ 16 -> 14  post    s=1              11        10      10  yes           keeps running
+ 16 -> 14  post    s=2              11         9      10  no            RESETS (tfLostMajority)
+ 16 -> 15  pre     s=0              12        12      11  yes           keeps running
+ 16 -> 15  pre     s=1              12        11      11  yes           keeps running
+ 16 -> 15  post    s=0              11        11      11  yes           keeps running
+ 16 -> 15  post    s=1              11        10      11  no            RESETS (tfLostMajority)
+ 16 -> 17  pre     -                12        12      13  no            RESETS (tfLostMajority)
+ 16 -> 17  post    -                11        11      12  no            RESETS (tfLostMajority)
+ 16 -> 18  pre     -                12        12      14  no            RESETS (tfLostMajority)
+ 16 -> 18  post    -                11        11      13  no            RESETS (tfLostMajority)
+ 17 -> 15  pre     s=0              13        13      11  yes           keeps running
+ 17 -> 15  pre     s=1              13        12      11  yes           keeps running
+ 17 -> 15  pre     s=2              13        11      11  yes           keeps running
+ 17 -> 15  post    s=0              12        12      11  yes           keeps running
+ 17 -> 15  post    s=1              12        11      11  yes           keeps running
+ 17 -> 15  post    s=2              12        10      11  no            RESETS (tfLostMajority)
+ 17 -> 16  pre     s=0              13        13      12  yes           keeps running
+ 17 -> 16  pre     s=1              13        12      12  yes           keeps running
+ 17 -> 16  post    s=0              12        12      11  yes           keeps running
+ 17 -> 16  post    s=1              12        11      11  yes           keeps running
+ 17 -> 18  pre     -                13        13      14  no            RESETS (tfLostMajority)
+ 17 -> 18  post    -                12        12      13  no            RESETS (tfLostMajority)
+ 17 -> 19  pre     -                13        13      15  no            RESETS (tfLostMajority)
+ 17 -> 19  post    -                12        12      13  no            RESETS (tfLostMajority)
+ 18 -> 16  pre     s=0              14        14      12  yes           keeps running
+ 18 -> 16  pre     s=1              14        13      12  yes           keeps running
+ 18 -> 16  pre     s=2              14        12      12  yes           keeps running
+ 18 -> 16  post    s=0              13        13      11  yes           keeps running
+ 18 -> 16  post    s=1              13        12      11  yes           keeps running
+ 18 -> 16  post    s=2              13        11      11  yes           keeps running
+ 18 -> 17  pre     s=0              14        14      13  yes           keeps running
+ 18 -> 17  pre     s=1              14        13      13  yes           keeps running
+ 18 -> 17  post    s=0              13        13      12  yes           keeps running
+ 18 -> 17  post    s=1              13        12      12  yes           keeps running
+ 18 -> 19  pre     -                14        14      15  no            RESETS (tfLostMajority)
+ 18 -> 19  post    -                13        13      13  yes           keeps running
+ 18 -> 20  pre     -                14        14      15  no            RESETS (tfLostMajority)
+ 18 -> 20  post    -                13        13      14  no            RESETS (tfLostMajority)
+ 19 -> 17  pre     s=0              15        15      13  yes           keeps running
+ 19 -> 17  pre     s=1              15        14      13  yes           keeps running
+ 19 -> 17  pre     s=2              15        13      13  yes           keeps running
+ 19 -> 17  post    s=0              13        13      12  yes           keeps running
+ 19 -> 17  post    s=1              13        12      12  yes           keeps running
+ 19 -> 17  post    s=2              13        11      12  no            RESETS (tfLostMajority)
+ 19 -> 18  pre     s=0              15        15      14  yes           keeps running
+ 19 -> 18  pre     s=1              15        14      14  yes           keeps running
+ 19 -> 18  post    s=0              13        13      13  yes           keeps running
+ 19 -> 18  post    s=1              13        12      13  no            RESETS (tfLostMajority)
+ 19 -> 20  pre     -                15        15      15  yes           keeps running
+ 19 -> 20  post    -                13        13      14  no            RESETS (tfLostMajority)
+ 19 -> 21  pre     -                15        15      16  no            RESETS (tfLostMajority)
+ 19 -> 21  post    -                13        13      15  no            RESETS (tfLostMajority)
+ 20 -> 18  pre     s=0              15        15      14  yes           keeps running
+ 20 -> 18  pre     s=1              15        14      14  yes           keeps running
+ 20 -> 18  pre     s=2              15        13      14  no            RESETS (tfLostMajority)
+ 20 -> 18  post    s=0              14        14      13  yes           keeps running
+ 20 -> 18  post    s=1              14        13      13  yes           keeps running
+ 20 -> 18  post    s=2              14        12      13  no            RESETS (tfLostMajority)
+ 20 -> 19  pre     s=0              15        15      15  yes           keeps running
+ 20 -> 19  pre     s=1              15        14      15  no            RESETS (tfLostMajority)
+ 20 -> 19  post    s=0              14        14      13  yes           keeps running
+ 20 -> 19  post    s=1              14        13      13  yes           keeps running
+ 20 -> 21  pre     -                15        15      16  no            RESETS (tfLostMajority)
+ 20 -> 21  post    -                14        14      15  no            RESETS (tfLostMajority)
+ 20 -> 22  pre     -                15        15      17  no            RESETS (tfLostMajority)
+ 20 -> 22  post    -                14        14      15  no            RESETS (tfLostMajority)
+ 21 -> 19  pre     s=0              16        16      15  yes           keeps running
+ 21 -> 19  pre     s=1              16        15      15  yes           keeps running
+ 21 -> 19  pre     s=2              16        14      15  no            RESETS (tfLostMajority)
+ 21 -> 19  post    s=0              15        15      13  yes           keeps running
+ 21 -> 19  post    s=1              15        14      13  yes           keeps running
+ 21 -> 19  post    s=2              15        13      13  yes           keeps running
+ 21 -> 20  pre     s=0              16        16      15  yes           keeps running
+ 21 -> 20  pre     s=1              16        15      15  yes           keeps running
+ 21 -> 20  post    s=0              15        15      14  yes           keeps running
+ 21 -> 20  post    s=1              15        14      14  yes           keeps running
+ 21 -> 22  pre     -                16        16      17  no            RESETS (tfLostMajority)
+ 21 -> 22  post    -                15        15      15  yes           keeps running
+ 21 -> 23  pre     -                16        16      18  no            RESETS (tfLostMajority)
+ 21 -> 23  post    -                15        15      16  no            RESETS (tfLostMajority)
+ 22 -> 20  pre     s=0              17        17      15  yes           keeps running
+ 22 -> 20  pre     s=1              17        16      15  yes           keeps running
+ 22 -> 20  pre     s=2              17        15      15  yes           keeps running
+ 22 -> 20  post    s=0              15        15      14  yes           keeps running
+ 22 -> 20  post    s=1              15        14      14  yes           keeps running
+ 22 -> 20  post    s=2              15        13      14  no            RESETS (tfLostMajority)
+ 22 -> 21  pre     s=0              17        17      16  yes           keeps running
+ 22 -> 21  pre     s=1              17        16      16  yes           keeps running
+ 22 -> 21  post    s=0              15        15      15  yes           keeps running
+ 22 -> 21  post    s=1              15        14      15  no            RESETS (tfLostMajority)
+ 22 -> 23  pre     -                17        17      18  no            RESETS (tfLostMajority)
+ 22 -> 23  post    -                15        15      16  no            RESETS (tfLostMajority)
+ 22 -> 24  pre     -                17        17      19  no            RESETS (tfLostMajority)
+ 22 -> 24  post    -                15        15      17  no            RESETS (tfLostMajority)
+ 23 -> 21  pre     s=0              18        18      16  yes           keeps running
+ 23 -> 21  pre     s=1              18        17      16  yes           keeps running
+ 23 -> 21  pre     s=2              18        16      16  yes           keeps running
+ 23 -> 21  post    s=0              16        16      15  yes           keeps running
+ 23 -> 21  post    s=1              16        15      15  yes           keeps running
+ 23 -> 21  post    s=2              16        14      15  no            RESETS (tfLostMajority)
+ 23 -> 22  pre     s=0              18        18      17  yes           keeps running
+ 23 -> 22  pre     s=1              18        17      17  yes           keeps running
+ 23 -> 22  post    s=0              16        16      15  yes           keeps running
+ 23 -> 22  post    s=1              16        15      15  yes           keeps running
+ 23 -> 24  pre     -                18        18      19  no            RESETS (tfLostMajority)
+ 23 -> 24  post    -                16        16      17  no            RESETS (tfLostMajority)
+ 23 -> 25  pre     -                18        18      19  no            RESETS (tfLostMajority)
+ 23 -> 25  post    -                16        16      17  no            RESETS (tfLostMajority)
+ 24 -> 22  pre     s=0              19        19      17  yes           keeps running
+ 24 -> 22  pre     s=1              19        18      17  yes           keeps running
+ 24 -> 22  pre     s=2              19        17      17  yes           keeps running
+ 24 -> 22  post    s=0              17        17      15  yes           keeps running
+ 24 -> 22  post    s=1              17        16      15  yes           keeps running
+ 24 -> 22  post    s=2              17        15      15  yes           keeps running
+ 24 -> 23  pre     s=0              19        19      18  yes           keeps running
+ 24 -> 23  pre     s=1              19        18      18  yes           keeps running
+ 24 -> 23  post    s=0              17        17      16  yes           keeps running
+ 24 -> 23  post    s=1              17        16      16  yes           keeps running
+ 24 -> 25  pre     -                19        19      19  yes           keeps running
+ 24 -> 25  post    -                17        17      17  yes           keeps running
+ 24 -> 26  pre     -                19        19      20  no            RESETS (tfLostMajority)
+ 24 -> 26  post    -                17        17      18  no            RESETS (tfLostMajority)
+ 25 -> 23  pre     s=0              19        19      18  yes           keeps running
+ 25 -> 23  pre     s=1              19        18      18  yes           keeps running
+ 25 -> 23  pre     s=2              19        17      18  no            RESETS (tfLostMajority)
+ 25 -> 23  post    s=0              17        17      16  yes           keeps running
+ 25 -> 23  post    s=1              17        16      16  yes           keeps running
+ 25 -> 23  post    s=2              17        15      16  no            RESETS (tfLostMajority)
+ 25 -> 24  pre     s=0              19        19      19  yes           keeps running
+ 25 -> 24  pre     s=1              19        18      19  no            RESETS (tfLostMajority)
+ 25 -> 24  post    s=0              17        17      17  yes           keeps running
+ 25 -> 24  post    s=1              17        16      17  no            RESETS (tfLostMajority)
+ 25 -> 26  pre     -                19        19      20  no            RESETS (tfLostMajority)
+ 25 -> 26  post    -                17        17      18  no            RESETS (tfLostMajority)
+ 25 -> 27  pre     -                19        19      21  no            RESETS (tfLostMajority)
+ 25 -> 27  post    -                17        17      19  no            RESETS (tfLostMajority)
+ 26 -> 24  pre     s=0              20        20      19  yes           keeps running
+ 26 -> 24  pre     s=1              20        19      19  yes           keeps running
+ 26 -> 24  pre     s=2              20        18      19  no            RESETS (tfLostMajority)
+ 26 -> 24  post    s=0              18        18      17  yes           keeps running
+ 26 -> 24  post    s=1              18        17      17  yes           keeps running
+ 26 -> 24  post    s=2              18        16      17  no            RESETS (tfLostMajority)
+ 26 -> 25  pre     s=0              20        20      19  yes           keeps running
+ 26 -> 25  pre     s=1              20        19      19  yes           keeps running
+ 26 -> 25  post    s=0              18        18      17  yes           keeps running
+ 26 -> 25  post    s=1              18        17      17  yes           keeps running
+ 26 -> 27  pre     -                20        20      21  no            RESETS (tfLostMajority)
+ 26 -> 27  post    -                18        18      19  no            RESETS (tfLostMajority)
+ 26 -> 28  pre     -                20        20      22  no            RESETS (tfLostMajority)
+ 26 -> 28  post    -                18        18      19  no            RESETS (tfLostMajority)
+ 27 -> 25  pre     s=0              21        21      19  yes           keeps running
+ 27 -> 25  pre     s=1              21        20      19  yes           keeps running
+ 27 -> 25  pre     s=2              21        19      19  yes           keeps running
+ 27 -> 25  post    s=0              19        19      17  yes           keeps running
+ 27 -> 25  post    s=1              19        18      17  yes           keeps running
+ 27 -> 25  post    s=2              19        17      17  yes           keeps running
+ 27 -> 26  pre     s=0              21        21      20  yes           keeps running
+ 27 -> 26  pre     s=1              21        20      20  yes           keeps running
+ 27 -> 26  post    s=0              19        19      18  yes           keeps running
+ 27 -> 26  post    s=1              19        18      18  yes           keeps running
+ 27 -> 28  pre     -                21        21      22  no            RESETS (tfLostMajority)
+ 27 -> 28  post    -                19        19      19  yes           keeps running
+ 27 -> 29  pre     -                21        21      23  no            RESETS (tfLostMajority)
+ 27 -> 29  post    -                19        19      20  no            RESETS (tfLostMajority)
+ 28 -> 26  pre     s=0              22        22      20  yes           keeps running
+ 28 -> 26  pre     s=1              22        21      20  yes           keeps running
+ 28 -> 26  pre     s=2              22        20      20  yes           keeps running
+ 28 -> 26  post    s=0              19        19      18  yes           keeps running
+ 28 -> 26  post    s=1              19        18      18  yes           keeps running
+ 28 -> 26  post    s=2              19        17      18  no            RESETS (tfLostMajority)
+ 28 -> 27  pre     s=0              22        22      21  yes           keeps running
+ 28 -> 27  pre     s=1              22        21      21  yes           keeps running
+ 28 -> 27  post    s=0              19        19      19  yes           keeps running
+ 28 -> 27  post    s=1              19        18      19  no            RESETS (tfLostMajority)
+ 28 -> 29  pre     -                22        22      23  no            RESETS (tfLostMajority)
+ 28 -> 29  post    -                19        19      20  no            RESETS (tfLostMajority)
+ 28 -> 30  pre     -                22        22      23  no            RESETS (tfLostMajority)
+ 28 -> 30  post    -                19        19      21  no            RESETS (tfLostMajority)
+ 29 -> 27  pre     s=0              23        23      21  yes           keeps running
+ 29 -> 27  pre     s=1              23        22      21  yes           keeps running
+ 29 -> 27  pre     s=2              23        21      21  yes           keeps running
+ 29 -> 27  post    s=0              20        20      19  yes           keeps running
+ 29 -> 27  post    s=1              20        19      19  yes           keeps running
+ 29 -> 27  post    s=2              20        18      19  no            RESETS (tfLostMajority)
+ 29 -> 28  pre     s=0              23        23      22  yes           keeps running
+ 29 -> 28  pre     s=1              23        22      22  yes           keeps running
+ 29 -> 28  post    s=0              20        20      19  yes           keeps running
+ 29 -> 28  post    s=1              20        19      19  yes           keeps running
+ 29 -> 30  pre     -                23        23      23  yes           keeps running
+ 29 -> 30  post    -                20        20      21  no            RESETS (tfLostMajority)
+ 29 -> 31  pre     -                23        23      24  no            RESETS (tfLostMajority)
+ 29 -> 31  post    -                20        20      21  no            RESETS (tfLostMajority)
+ 30 -> 28  pre     s=0              23        23      22  yes           keeps running
+ 30 -> 28  pre     s=1              23        22      22  yes           keeps running
+ 30 -> 28  pre     s=2              23        21      22  no            RESETS (tfLostMajority)
+ 30 -> 28  post    s=0              21        21      19  yes           keeps running
+ 30 -> 28  post    s=1              21        20      19  yes           keeps running
+ 30 -> 28  post    s=2              21        19      19  yes           keeps running
+ 30 -> 29  pre     s=0              23        23      23  yes           keeps running
+ 30 -> 29  pre     s=1              23        22      23  no            RESETS (tfLostMajority)
+ 30 -> 29  post    s=0              21        21      20  yes           keeps running
+ 30 -> 29  post    s=1              21        20      20  yes           keeps running
+ 30 -> 31  pre     -                23        23      24  no            RESETS (tfLostMajority)
+ 30 -> 31  post    -                21        21      21  yes           keeps running
+ 30 -> 32  pre     -                23        23      25  no            RESETS (tfLostMajority)
+ 30 -> 32  post    -                21        21      22  no            RESETS (tfLostMajority)
+ 31 -> 29  pre     s=0              24        24      23  yes           keeps running
+ 31 -> 29  pre     s=1              24        23      23  yes           keeps running
+ 31 -> 29  pre     s=2              24        22      23  no            RESETS (tfLostMajority)
+ 31 -> 29  post    s=0              21        21      20  yes           keeps running
+ 31 -> 29  post    s=1              21        20      20  yes           keeps running
+ 31 -> 29  post    s=2              21        19      20  no            RESETS (tfLostMajority)
+ 31 -> 30  pre     s=0              24        24      23  yes           keeps running
+ 31 -> 30  pre     s=1              24        23      23  yes           keeps running
+ 31 -> 30  post    s=0              21        21      21  yes           keeps running
+ 31 -> 30  post    s=1              21        20      21  no            RESETS (tfLostMajority)
+ 31 -> 32  pre     -                24        24      25  no            RESETS (tfLostMajority)
+ 31 -> 32  post    -                21        21      22  no            RESETS (tfLostMajority)
+ 31 -> 33  pre     -                24        24      26  no            RESETS (tfLostMajority)
+ 31 -> 33  post    -                21        21      23  no            RESETS (tfLostMajority)
+ 32 -> 30  pre     s=0              25        25      23  yes           keeps running
+ 32 -> 30  pre     s=1              25        24      23  yes           keeps running
+ 32 -> 30  pre     s=2              25        23      23  yes           keeps running
+ 32 -> 30  post    s=0              22        22      21  yes           keeps running
+ 32 -> 30  post    s=1              22        21      21  yes           keeps running
+ 32 -> 30  post    s=2              22        20      21  no            RESETS (tfLostMajority)
+ 32 -> 31  pre     s=0              25        25      24  yes           keeps running
+ 32 -> 31  pre     s=1              25        24      24  yes           keeps running
+ 32 -> 31  post    s=0              22        22      21  yes           keeps running
+ 32 -> 31  post    s=1              22        21      21  yes           keeps running
+ 32 -> 33  pre     -                25        25      26  no            RESETS (tfLostMajority)
+ 32 -> 33  post    -                22        22      23  no            RESETS (tfLostMajority)
+ 32 -> 34  pre     -                25        25      27  no            RESETS (tfLostMajority)
+ 32 -> 34  post    -                22        22      23  no            RESETS (tfLostMajority)
+ 33 -> 31  pre     s=0              26        26      24  yes           keeps running
+ 33 -> 31  pre     s=1              26        25      24  yes           keeps running
+ 33 -> 31  pre     s=2              26        24      24  yes           keeps running
+ 33 -> 31  post    s=0              23        23      21  yes           keeps running
+ 33 -> 31  post    s=1              23        22      21  yes           keeps running
+ 33 -> 31  post    s=2              23        21      21  yes           keeps running
+ 33 -> 32  pre     s=0              26        26      25  yes           keeps running
+ 33 -> 32  pre     s=1              26        25      25  yes           keeps running
+ 33 -> 32  post    s=0              23        23      22  yes           keeps running
+ 33 -> 32  post    s=1              23        22      22  yes           keeps running
+ 33 -> 34  pre     -                26        26      27  no            RESETS (tfLostMajority)
+ 33 -> 34  post    -                23        23      23  yes           keeps running
+ 33 -> 35  pre     -                26        26      27  no            RESETS (tfLostMajority)
+ 33 -> 35  post    -                23        23      24  no            RESETS (tfLostMajority)
+ 34 -> 32  pre     s=0              27        27      25  yes           keeps running
+ 34 -> 32  pre     s=1              27        26      25  yes           keeps running
+ 34 -> 32  pre     s=2              27        25      25  yes           keeps running
+ 34 -> 32  post    s=0              23        23      22  yes           keeps running
+ 34 -> 32  post    s=1              23        22      22  yes           keeps running
+ 34 -> 32  post    s=2              23        21      22  no            RESETS (tfLostMajority)
+ 34 -> 33  pre     s=0              27        27      26  yes           keeps running
+ 34 -> 33  pre     s=1              27        26      26  yes           keeps running
+ 34 -> 33  post    s=0              23        23      23  yes           keeps running
+ 34 -> 33  post    s=1              23        22      23  no            RESETS (tfLostMajority)
+ 34 -> 35  pre     -                27        27      27  yes           keeps running
+ 34 -> 35  post    -                23        23      24  no            RESETS (tfLostMajority)
+ 35 -> 33  pre     s=0              27        27      26  yes           keeps running
+ 35 -> 33  pre     s=1              27        26      26  yes           keeps running
+ 35 -> 33  pre     s=2              27        25      26  no            RESETS (tfLostMajority)
+ 35 -> 33  post    s=0              24        24      23  yes           keeps running
+ 35 -> 33  post    s=1              24        23      23  yes           keeps running
+ 35 -> 33  post    s=2              24        22      23  no            RESETS (tfLostMajority)
+ 35 -> 34  pre     s=0              27        27      27  yes           keeps running
+ 35 -> 34  pre     s=1              27        26      27  no            RESETS (tfLostMajority)
+ 35 -> 34  post    s=0              24        24      23  yes           keeps running
+ 35 -> 34  post    s=1              24        23      23  yes           keeps running
+
+Part A summary (realizable transitions evaluated: 234 pre, 229 post):
+- pre branch: clock keeps running in 151 transitions, resets in 83 transitions (shrinkage: 143 keep / 24 reset; growth: 8 keep / 59 reset).
+- post branch: clock keeps running in 138 transitions, resets in 91 transitions (shrinkage: 127 keep / 35 reset; growth: 11 keep / 56 reset).
+- Shrinkage is not uniformly harmful, and the composition of the departures decides it: when ALL departing validators were non-supporters (s = 0) the majority ALWAYS keeps running (65/65 pre, 61/61 post — the falling threshold more than compensates for the smaller N); when at least one departing validator was a supporter (s >= 1) the majority USUALLY STILL keeps running (keeps 78 / resets 24 pre; keeps 66 / resets 35 post). Resets happen only when enough supporters leave to drop below the recomputed threshold. The outcome depends on WHICH validators leave, not only on how many.
+- Growth is usually harmful at the minimal passing count: new validators heard voting no raise N without raising the vote count, so the old minimal count fails the recomputed threshold in most cases.
+- The earlier constant-votes model (hold old votes, change N) is the s = 0 slice of this model only. It also produced 12 impossible transitions (4 pre-fix, 8 post-fix) with old votes greater than the new N; those are excluded here because v' <= N' holds by construction for every row above.
+
+Part B — single-vote fragility at the minimal passing count (fixed-N dissent):
+A supporter flips its vote to "no" while N is unchanged. At the minimal passing vote count, losing ONE supporting vote breaks the majority in BOTH branches at every N (pre: votes >= threshold fails at threshold - 1; post: votes > threshold fails at threshold). Slack exists only above the minimum: at full support (all N validators voting up) the slack is N - required votes. This is the fixed-N case — it is NOT the expiry case (Part C), where N shrinks together with the vote count.
+  N  req_pre slack_pre@full  req_post slack_post@full
+  1        1             0         1               0
+  2        1             1         2               0
+  3        2             1         3               0
+  4        3             1         3               1
+  5        3             2         4               1
+  6        4             2         5               1
+  7        5             2         5               2
+  8        6             2         6               2
+  9        7             2         7               2
+ 10        7             3         7               3
+ 11        8             3         8               3
+ 12        9             3         9               3
+ 13       10             3         9               4
+ 14       11             3        10               4
+ 15       11             4        11               4
+ 16       12             4        11               5
+ 17       13             4        12               5
+ 18       14             4        13               5
+ 19       15             4        13               6
+ 20       15             5        14               6
+ 21       16             5        15               6
+ 22       17             5        15               7
+ 23       18             5        16               7
+ 24       19             5        17               7
+ 25       19             6        17               8
+ 26       20             6        18               8
+ 27       21             6        19               8
+ 28       22             6        19               9
+ 29       23             6        20               9
+ 30       23             7        21               9
+ 31       24             7        21              10
+ 32       25             7        22              10
+ 33       26             7        23              10
+ 34       27             7        23              11
+ 35       27             8        24              11
+
+Part C — 24h vote expiry (TrustedVotes::recordVotes, AmendmentTable.cpp:172,240-246,266-284):
+Expiry is evaluated on a subsequent eligible recordVotes call — inside doVoting at a flag ledger, when the quorum gate passes — using strict closeTime > timeout, where timeout = (the closeTime supplied to recordVotes) + 24h. That supplied closeTime IS the close time of the voting ledger F-1 whose validations carried the vote: doVoting is passed lastClosedLedger->parentCloseTime() (AmendmentTable.h:154-170), the last closed ledger here is the flag ledger F, and a ledger's parentCloseTime is its parent's close time (Ledger.h:128, parentCloseTime == previous.closeTime; Ledger.cpp:306), so parentCloseTime(F) = close(F-1). In short: timeout = close(F-1) + 24h, assigned during the eligible call that builds ledger F+1. The call's execution ledger (F+1, being built) and the timestamp's ledger origin (F-1) are different concepts — the timeout is stamped from the sampled voting ledger, not from the ledger being built. When a record expires, its timeout is reset AND its up-votes are cleared, so the validator leaves BOTH the vote count and N: getVotes increments available/N only for a record with a timeout. Cached silence before expiry has NO effect on the tally: the last recorded vote still counts until the timeout is passed at an eligible tally. There is therefore no absolute "at most 24h" removal time independent of tally/quorum availability.
+At the minimal passing count, one validator expires (N' = N - 1):
+  N  req_pre  sup-exp?  nonsup-exp?  req_post  sup-exp?  nonsup-exp?
+  1        1  BREAKS     --                  1  BREAKS     --         
+  2        1  BREAKS     keeps               2  keeps      --         
+  3        2  keeps      keeps               3  keeps      --         
+  4        3  keeps      keeps               3  BREAKS     keeps      
+  5        3  BREAKS     keeps               4  keeps      keeps      
+  6        4  keeps      keeps               5  keeps      keeps      
+  7        5  keeps      keeps               5  BREAKS     keeps      
+  8        6  keeps      keeps               6  keeps      keeps      
+  9        7  keeps      keeps               7  keeps      keeps      
+ 10        7  BREAKS     keeps               7  BREAKS     keeps      
+ 11        8  keeps      keeps               8  keeps      keeps      
+ 12        9  keeps      keeps               9  keeps      keeps      
+ 13       10  keeps      keeps               9  BREAKS     keeps      
+ 14       11  keeps      keeps              10  keeps      keeps      
+ 15       11  BREAKS     keeps              11  keeps      keeps      
+ 16       12  keeps      keeps              11  BREAKS     keeps      
+ 17       13  keeps      keeps              12  keeps      keeps      
+ 18       14  keeps      keeps              13  keeps      keeps      
+ 19       15  keeps      keeps              13  BREAKS     keeps      
+ 20       15  BREAKS     keeps              14  keeps      keeps      
+ 21       16  keeps      keeps              15  keeps      keeps      
+ 22       17  keeps      keeps              15  BREAKS     keeps      
+ 23       18  keeps      keeps              16  keeps      keeps      
+ 24       19  keeps      keeps              17  keeps      keeps      
+ 25       19  BREAKS     keeps              17  BREAKS     keeps      
+ 26       20  keeps      keeps              18  keeps      keeps      
+ 27       21  keeps      keeps              19  keeps      keeps      
+ 28       22  keeps      keeps              19  BREAKS     keeps      
+ 29       23  keeps      keeps              20  keeps      keeps      
+ 30       23  BREAKS     keeps              21  keeps      keeps      
+ 31       24  keeps      keeps              21  BREAKS     keeps      
+ 32       25  keeps      keeps              22  keeps      keeps      
+ 33       26  keeps      keeps              23  keeps      keeps      
+ 34       27  keeps      keeps              23  BREAKS     keeps      
+ 35       27  BREAKS     keeps              24  keeps      keeps      
+
+Part C summary:
+- One SUPPORTER expiring at the minimal passing count BREAKS the majority pre-fix at N = 1, 2, 5, 10, 15, 20, 25, 30, 35 and keeps it everywhere else; post-fix it BREAKS at N = 1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34 and keeps it everywhere else. Counterexample to the old claim: post-fix N = 5, 4 of 5 passes; when one supporter expires, 3 of 4 still passes (threshold 2, 3 > 2).
+- One NON-SUPPORTER expiring at the minimal passing count NEVER breaks the majority in either branch at any N: the falling threshold more than compensates for the smaller N.
+- At full support, expiry of any proper subset of supporters leaves a unanimous remaining set (v' = N'), which always passes in both branches; expiry of ALL supporters leaves N' = 0, which never passes.
+- Expiry is therefore strictly less harmful than fixed-N dissent at the same vote loss: dissent keeps N fixed while expiry shrinks it. The Part B slack column counts simultaneous fixed-N dissents tolerated at full support, not expiries.
