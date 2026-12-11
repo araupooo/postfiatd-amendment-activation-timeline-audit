@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Postfiatd Amendment Activation Timeline Audit Pack</title>
+<style>
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         max-width: 960px; margin: 2rem auto; padding: 0 1rem; line-height: 1.6; color: #1a1a1a; }
+  h1 { font-size: 1.7rem; line-height: 1.3; }
+  h2 { font-size: 1.25rem; margin-top: 2rem; border-bottom: 1px solid #ddd; padding-bottom: .3rem; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .95rem; }
+  th, td { border: 1px solid #ccc; padding: .45rem .6rem; text-align: left; vertical-align: top; }
+  th { background: #f2f2f2; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .9em;
+         background: #f4f4f4; padding: .1em .3em; border-radius: 3px; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .85rem;
+          word-break: break-all; }
+  .finding { margin: .6rem 0; }
+  .sev { font-weight: bold; }
+  .note { background: #fff8e1; border-left: 4px solid #e6a817; padding: .6rem .9rem; margin: 1rem 0; }
+  footer { margin-top: 2.5rem; font-size: .85rem; color: #555; border-top: 1px solid #ddd; padding-top: .8rem; }
+</style>
+</head>
+<body>
+<h1>Postfiatd Amendment Activation Timeline Audit Pack</h1>
+<p>An inspectable audit of postfiatd amendment activation — from proposal to
+enabled — under both majority-calculation branches (pre/post
+<code>fixAmendmentMajorityCalc</code>).</p>
+<p>Pinned postfiatd commit:
+<code>0085a1ff885d6a446369cf73a4430f75af22be55</code>
+(<a href="https://github.com/postfiatorg/postfiatd">postfiatorg/postfiatd</a>).
+Every cited source line was verified with <code>grep -n</code> on a local
+checkout of that commit.</p>
+
+<h2>Headline findings</h2>
+<div class="finding"><span class="sev">F-1 [High] — The "80%" rule is not a universal rule under either branch.</span>
+Pre-fix, the required fraction is 100% at N = 1 and 50.0–79.4% for
+N = 2..35 — it never reaches 80% for any N in 2..35. Post-fix it is 100%
+at N = 1, 2, 3, exactly 80.0% at N = 5, 83.3% at N = 6, and 67.6–77.8%
+for 7 &le; N &le; 35 (outside the table the range does not hold: N = 40
+needs 27 of 40, 67.5%).</div>
+<div class="finding"><span class="sev">F-2 [High] — The branches disagree at 26 of 35 validator counts.</span>
+For N = 2, 3, 5, 6 the post-fix branch is stricter (unanimity at N = 2, 3);
+for every disagreeing N &ge; 13 the pre-fix branch is stricter (gap 1–4
+votes, up to 4 votes at N = 34: 27 vs 23). A <code>fixAmendmentMajorityCalc</code>
+transition mid-vote can gain or lose a majority with no validator changing
+its vote.</div>
+<div class="finding"><span class="sev">F-3 [Medium] — Pre-fix small-network weakness.</span>
+At N = 2, one validator (50%) passes an amendment; at N = 5, three of five
+(60%).</div>
+<div class="finding"><span class="sev">F-4 [Medium] — Post-fix small-network strictness.</span>
+At N = 2 and N = 3 the fixed branch demands unanimity (100%).</div>
+<div class="finding"><span class="sev">F-5 [Medium] — The quorum gate's default calculated branch in this fork is max(67% of the effective UNL, 60% of the original UNL), not 80%.</span>
+The 67% term is subject to a 60%-of-original-UNL floor.
+A <code>--quorum</code> command-line override or a publisher-availability
+failure can replace or disable it. Amendment voting does not run at all in
+a round where trusted validations fall below quorum.</div>
+<div class="finding"><span class="sev">F-6 [Low] — The hold is node-local configuration.</span>
+Default two weeks, floor 15 minutes; nodes on the same network may enforce
+different holds.</div>
+<div class="finding"><span class="sev">F-7 [Low] — Votes expire after 24h of silence, leaving both the vote count and N.</span>
+At the minimal passing vote count, one supporter flipping to "no" breaks
+the majority in both branches; one supporter expiring breaks it only at
+some N (e.g. post-fix N = 5 survives, 3 of 4 still passing).</div>
+
+<h2>Threshold table (summary)</h2>
+<table>
+<tr><th>N</th><th>Pre-fix required</th><th>Post-fix required</th><th>Agree?</th></tr>
+<tr><td>1</td><td>1 of 1 (100%)</td><td>1 of 1 (100%)</td><td>agree</td></tr>
+<tr><td>2</td><td>1 of 2 (50.0%)</td><td>2 of 2 (100%)</td><td>DISAGREE</td></tr>
+<tr><td>5</td><td>3 of 5 (60.0%)</td><td>4 of 5 (80.0%)</td><td>DISAGREE</td></tr>
+<tr><td>20</td><td>15 of 20 (75.0%)</td><td>14 of 20 (70.0%)</td><td>DISAGREE</td></tr>
+<tr><td>34</td><td>27 of 34 (79.4%)</td><td>23 of 34 (67.6%)</td><td>DISAGREE</td></tr>
+<tr><td>35</td><td>27 of 35 (77.1%)</td><td>24 of 35 (68.6%)</td><td>DISAGREE</td></tr>
+</table>
+<p>Full table for N = 0..35:
+<a href="scripts/outputs/threshold_table.txt">threshold_table.txt</a></p>
+
+<h2>Timeline</h2>
+<p>Earliest activation under continuous support at the default two-week hold,
+anchored at the recorded majority timestamp T0 (close of the first flag
+ledger whose parent's validations show majority):
+<strong>14 days + 0..~15 min (wait for the deciding flag ledger) + 2 ledger
+closes</strong> — the same shape at N = 5, 20, and 35. From support onset
+it is 14 days + 0..~30 min + 3 ledger closes (F, G, G+1 — the third close
+is F itself: T0 = close(F) is one ledger close after the F-1 sample).
+The envelope holds only if the support is sampled and tallied in the
+first eligible round, the resulting <code>tfGotMajority</code> is included
+in the agreed set and applied in F+1, no intervening
+<code>tfLostMajority</code> is applied, and the quorum gate is met at the
+deciding flag-ledger round with the enable pseudo-transaction included in
+the agreed set and applied in G+1 (full conditions:
+<a href="timeline-model.md">timeline-model.md</a> §2a; ledger-indexed
+derivation: <a href="timeline-model.md">timeline-model.md</a> §2a and
+<a href="scripts/outputs/timeline_scenarios.txt">timeline_scenarios.txt</a>).
+The branch, not the calendar, is what a scheduler must get right.</p>
+
+<h2>Documents</h2>
+<table>
+<tr><th>Document</th><th>Contents</th></tr>
+<tr><td><a href="amendment-activation-report.md">amendment-activation-report.md</a></td><td>Rule report — every claim traced to exact file:line at the pinned commit</td></tr>
+<tr><td><a href="timeline-model.md">timeline-model.md</a></td><td>Activation sequence, countdown, scenarios N = 5 / 20 / 35, branch-determination procedure</td></tr>
+<tr><td><a href="failure-modes.md">failure-modes.md</a></td><td>Stalled validations, set shrinkage, mid-vote fix transition, quorum failure, boundary loss, unsupported-amendment warning</td></tr>
+<tr><td><a href="claim-evidence-index.md">claim-evidence-index.md</a></td><td>One row per claim: claim, evidence, permalink template</td></tr>
+<tr><td><a href="PERMALINKS.md">PERMALINKS.md</a></td><td>Pack-file and postfiatd-source permalink templates</td></tr>
+<tr><td><a href="fresh-clone-repro.md">fresh-clone-repro.md</a></td><td>Clone, check out the cited commit, re-run the simulator, verify digests</td></tr>
+</table>
+
+<h2>Simulator outputs</h2>
+<table>
+<tr><th>Output</th><th>SHA-256</th></tr>
+<tr><td><a href="scripts/outputs/threshold_table.txt">threshold_table.txt</a></td><td class="mono">e42d8345616822b804d920d6af02b071d2ab73bc41de08db99e26e8fd1b9d068</td></tr>
+<tr><td><a href="scripts/outputs/disagreement.txt">disagreement.txt</a></td><td class="mono">2d3e72257418cb83bf4aefb0bded812a840c76d291286a3a3ec46c211bc75eaa</td></tr>
+<tr><td><a href="scripts/outputs/midvote_sensitivity.txt">midvote_sensitivity.txt</a></td><td class="mono">b05f547c946d0f7f05c54bd989752d92b4f80a3a570da8821abbd02e083964e5</td></tr>
+<tr><td><a href="scripts/outputs/timeline_scenarios.txt">timeline_scenarios.txt</a></td><td class="mono">e036c705d3534a7fb0646d2f677e59d0823d98e77fcc5df34b59e1bf4ff4d1e3</td></tr>
+<tr><td><a href="scripts/outputs/edge_cases.txt">edge_cases.txt</a></td><td class="mono">714702e5b53bf052955e8b2bcf1242cecb39d826acea34d3eab62dc26d16ec29</td></tr>
+</table>
+<p>Reproduce and verify from a clean checkout:</p>
+<pre><code>sh scripts/run_all.sh --verify-digests</code></pre>
+<p>Expected: exit 0, <code>run_all: ALL CHECKS PASSED</code>. Two neutral-path
+reference runs are committed as
+<a href="scripts/outputs/run_all_run1.log">run_all_run1.log</a> and
+<a href="scripts/outputs/run_all_run2.log">run_all_run2.log</a>
+(see <a href="scripts/outputs/two-run-comparison.txt">two-run-comparison.txt</a>).</p>
+
+<div class="note"><strong>Not determined by this pack:</strong> which majority
+branch is live on any given network (procedure in
+<code>timeline-model.md</code> §6); the live-network quorum value; ledger-close
+cadence (not measured); whether a specific amendment will activate.</div>
+
+<footer>
+Pinned postfiatd commit <code>0085a1ff885d6a446369cf73a4430f75af22be55</code> ·
+Sources: postfiatd source (pinned commit) and xrpl.org amendments documentation
+(fetched 2026-12-11) · CI: <code>.github/workflows/ci.yml</code> (assess +
+pages jobs).
+</footer>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Amendment activation timeline audit pack
+# Scratch and build outputs - not committed.
+__pycache__/
+*.pyc
+.DS_Store
