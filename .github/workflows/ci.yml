@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  assess:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: |
+          python3 --version
+      - name: Run the suite (threshold simulator, digest verification, tamper test)
+        run: |
+          set -o pipefail
+          # --verify-digests: the committed outputs in scripts/outputs/ are
+          # checked against the manifest FIRST, before any regeneration, so
+          # a tampered committed file is rejected rather than healed; fresh
+          # outputs are then regenerated into a temporary directory and
+          # compared against the same fixed manifest in
+          # scripts/outputs/SHA256SUMS. The manifest is never regenerated
+          # during verification (regeneration needs an explicit
+          # --update-digests). A negative test proves a tampered
+          # deterministic output fails verification.
+          sh scripts/run_all.sh --verify-digests 2>&1 | tee scripts/outputs/run_all_ci.log
+      - name: Upload unedited logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-logs
+          path: scripts/outputs/
+          if-no-files-found: error
+
+  pages:
+    needs: assess
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deployment
+        uses: actions/deploy-pages@v4
