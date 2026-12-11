@@ -1,0 +1,49 @@
+Amendment threshold table — postfiatd 0085a1f
+pre-fix:  threshold = max(1, floor(N*204/256)), passes iff votes >= threshold
+post-fix: threshold = max(1, floor(N*67/100)),  passes iff votes >  threshold
+          (N == 1 exception: passes iff votes >= threshold, both branches)
+
+  N  thr_pre req_pre  frac_pre  thr_post req_post frac_post  agree?
+  0        1      --     --           1       --     --    agree
+  1        1       1   100.0%         1        1   100.0%  agree
+  2        1       1    50.0%         1        2   100.0%  DISAGREE
+  3        2       2    66.7%         2        3   100.0%  DISAGREE
+  4        3       3    75.0%         2        3    75.0%  agree
+  5        3       3    60.0%         3        4    80.0%  DISAGREE
+  6        4       4    66.7%         4        5    83.3%  DISAGREE
+  7        5       5    71.4%         4        5    71.4%  agree
+  8        6       6    75.0%         5        6    75.0%  agree
+  9        7       7    77.8%         6        7    77.8%  agree
+ 10        7       7    70.0%         6        7    70.0%  agree
+ 11        8       8    72.7%         7        8    72.7%  agree
+ 12        9       9    75.0%         8        9    75.0%  agree
+ 13       10      10    76.9%         8        9    69.2%  DISAGREE
+ 14       11      11    78.6%         9       10    71.4%  DISAGREE
+ 15       11      11    73.3%        10       11    73.3%  agree
+ 16       12      12    75.0%        10       11    68.8%  DISAGREE
+ 17       13      13    76.5%        11       12    70.6%  DISAGREE
+ 18       14      14    77.8%        12       13    72.2%  DISAGREE
+ 19       15      15    78.9%        12       13    68.4%  DISAGREE
+ 20       15      15    75.0%        13       14    70.0%  DISAGREE
+ 21       16      16    76.2%        14       15    71.4%  DISAGREE
+ 22       17      17    77.3%        14       15    68.2%  DISAGREE
+ 23       18      18    78.3%        15       16    69.6%  DISAGREE
+ 24       19      19    79.2%        16       17    70.8%  DISAGREE
+ 25       19      19    76.0%        16       17    68.0%  DISAGREE
+ 26       20      20    76.9%        17       18    69.2%  DISAGREE
+ 27       21      21    77.8%        18       19    70.4%  DISAGREE
+ 28       22      22    78.6%        18       19    67.9%  DISAGREE
+ 29       23      23    79.3%        19       20    69.0%  DISAGREE
+ 30       23      23    76.7%        20       21    70.0%  DISAGREE
+ 31       24      24    77.4%        20       21    67.7%  DISAGREE
+ 32       25      25    78.1%        21       22    68.8%  DISAGREE
+ 33       26      26    78.8%        22       23    69.7%  DISAGREE
+ 34       27      27    79.4%        22       23    67.6%  DISAGREE
+ 35       27      27    77.1%        23       24    68.6%  DISAGREE
+
+Notes:
+- N is the number of trusted validations counted at a flag ledger (AmendmentSet, AmendmentTable.cpp:343-357). N counts records with a live timeout (getVotes, :266-284): an expired validator leaves N as well as the vote count.
+- N = 0: threshold computes to 1 in both branches, but no votes exist, so passes() can never return true; doVoting additionally requires validations >= quorum (RCLConsensus.cpp:371). No majority is possible at N = 0.
+- N = 1: both branches require 1 of 1 (100%) — the one-validator exception makes the fixed branch identical to the legacy branch here.
+- The "80%" rule is not a universal rule under either branch. Pre-fix, the required fraction is 100% at N = 1 and 50.0%..79.4% for N = 2..35 (maximum 79.4% at N = 34); it never reaches 80% for any N in 2..35. Post-fix, the required fraction is 100% at N = 1, 2, 3, exactly 80.0% at N = 5, 83.3% at N = 6, and 67.6%..77.8% for 7 <= N <= 35. So "80%" is exact at exactly one population in this range (N = 5, post-fix) and wrong everywhere else.
+- The 67.6%..77.8% range is a property of the N = 7..35 table, not a general rule: outside this table it does not hold (e.g. N = 40 requires 27 votes, 67.5%, below the table minimum). Every percentage range in this pack is scoped to its table population.

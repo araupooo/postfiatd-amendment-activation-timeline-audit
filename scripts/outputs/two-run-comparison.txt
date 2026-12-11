@@ -1,0 +1,28 @@
+Two-run determinism comparison
+===============================
+
+Both runs executed from a neutral copy of this repository (no task path,
+no absolute path in any shipped file), with the same command:
+  sh scripts/run_all.sh --verify-digests
+
+Run 1: run_id 20261211T202526Z-10742, exit 0, ALL CHECKS PASSED
+  transcript: run_all_run1.log
+  sha256 c12baf1f1ceb7702dd0e7545c932c22d56415d283c6f8e1f622885acc9ce2f2b
+Run 2: run_id 20261211T202526Z-10759, exit 0, ALL CHECKS PASSED
+  transcript: run_all_run2.log
+  sha256 1e24d4d7bb6c369d1e07df6c922a3e7f0048d511374da6807998244f53d8d1f6
+
+Transcript diff: the two logs differ only in the run_id line (same UTC
+second, different PID). Every other line — including all five output
+digests, the digest-verification result, and the negative tamper test —
+is identical.
+
+Deterministic output digests (identical in both runs, and identical to the
+committed files in this directory):
+  threshold_table.txt     e42d8345616822b804d920d6af02b071d2ab73bc41de08db99e26e8fd1b9d068
+  disagreement.txt        2d3e72257418cb83bf4aefb0bded812a840c76d291286a3a3ec46c211bc75eaa
+  midvote_sensitivity.txt b05f547c946d0f7f05c54bd989752d92b4f80a3a570da8821abbd02e083964e5
+  timeline_scenarios.txt  e036c705d3534a7fb0646d2f677e59d0823d98e77fcc5df34b59e1bf4ff4d1e3
+  edge_cases.txt          714702e5b53bf052955e8b2bcf1242cecb39d826acea34d3eab62dc26d16ec29
+
+The manifest scripts/outputs/SHA256SUMS records exactly these five digests.

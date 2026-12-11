@@ -1,0 +1,91 @@
+Activation timeline model — earliest activation under continuous support
+
+Mechanism (verified against pinned source):
+- Votes are attached to validations at voting ledgers: a validator's validation for ledger F-1 ((seq + 1) % FLAG_LEDGER_INTERVAL == 0, Ledger.cpp:977) carries its amendment votes (RCLConsensus.cpp:898-915; doValidation, AmendmentTable.cpp:813-838).
+- Tally at flag ledgers only: when the previous ledger was a flag ledger F and the negative-UNL-filtered trusted validations for F's parent are >= quorum, doVoting runs (RCLConsensus.cpp:364-375, gate :371). recordVotes runs inside doVoting (AmendmentTable.cpp:861); the AmendmentSet is then built fresh from the cached records (getVotes, :266-284; AmendmentSet ctor, :343-357). Two different counts: the quorum gate uses the CURRENT filtered validation-set size, while the threshold uses N = cached records with a live timeout (which may include votes up to 24h old).
+- Majority start: when validators hold a majority but the ledger does not, doVoting proposes tfGotMajority for ledger F+1; when that pseudo-transaction executes, Change::applyAmendment records the majority with sfCloseTime = the parent ledger close time, i.e. close(F) (Change.cpp:340-347). That timestamp T0 = close(F) is the majority-clock start — NOT the close of the executing ledger F+1.
+- Hold: at a later flag ledger G, doVoting (building G+1) is passed closeTime = parentCloseTime(G) = close(G-1) (AmendmentTable.h:154-170) and enables when (majorityTime + majorityTime_) <= close(G-1) (AmendmentTable.cpp:918). The enable decision therefore lands on the first flag ledger G whose parent closed at or after T0 + hold.
+- Enablement: the no-flag EnableAmendment pseudo-transaction is proposed for ledger G+1 and executes when G+1 closes; the amendment applies to transactions from ledger G+2 (xrpl.org amendments doc: Flag Ledger +1 / +2).
+- Flag-ledger spacing: xrpl.org states flag ledgers are "typically about 15 minutes apart". This model uses 15 minutes as the flag interval and labels it an APPROXIMATION from the docs, not a measured value; the two-week hold itself is exact (code).
+
+Ledger-indexed schedule (computed — worked example, flag ledger F = 2560):
+  Timestamp schedule (synthetic, exact): close(i) = (i - 2560) * 900/256 s, so flag ledgers are exactly 900 s apart and T0 = close(F) = 0 s. The schedule demonstrates the source inequality; it is not a measured cadence.
+  origin   ledger seq   relative time                  event
+  S        —            -sampling wait                 support first reaches the required count
+  F-1      2559       S + sampling wait (at most ~900 s)   voting ledger; validations carry the votes
+  T0 / F   2560       sample + 1 ledger close        flag ledger; T0 = close(F)
+  F+1      2561       T0 + 1 ledger close            tfGotMajority executes; majority recorded, stamp T0
+  D        —            T0 + 1,209,600 s               hold deadline (T0 + hold)
+  G-1      346879     D + 57375/64 s (computed)           first parent close at/after D
+  G        346880     G-1 + 1 ledger close          deciding flag ledger; doVoting proposes no-flag enable
+  G+1      346881     G + 1 ledger close            EnableAmendment executes; amendment enabled
+  G+2      346882     G+1 + 1 ledger close          first governed ledger (applies from G+2)
+  Search check: the preceding flag ledger 346624 FAILS the test — close(346623) = D - 225/64 s (3.52 s short) — so G = 346880 is the FIRST qualifying flag ledger, found by searching flag ledgers in increasing order for close(G-1) >= D, not by dividing the hold by 900 s.
+  Evaluation overshoot in this schedule: 57375/64 s = 896.48 s. Over possible alignments the overshoot is bounded by one flag interval (~900 s): consecutive flag-parent closes are ~one interval apart, so the first parent close at/after D overshoots D by at most that spacing.
+  Sensitivity (same search, different flag spacings): 899 s -> first G = 347136, overshoot 115325/256 s (450.49 s); 900 s -> first G = 346880, overshoot 57375/64 s (896.48 s); 901 s -> first G = 346368, overshoot 112507/256 s (439.48 s). The deciding flag moves with the cadence; the overshoot stays below one flag interval.
+  Sampling wait (S -> F-1 sample): S falls somewhere in a flag interval, so the wait to the next voting-ledger sample is at most one flag interval (~900 s); for S just after a sample it approaches a full interval. The sampling wait and the evaluation overshoot are each bounded separately ([0, 900 s) each), so their sum is in [0, 1800 s) = [0, ~30 min). No independence between them is claimed or needed for that bound: the sum of two separately bounded quantities is bounded by the sum of the bounds regardless of dependence. (In a fixed periodic cadence, fixed hold and F determine the evaluation phase; changing S within the preceding sample interval changes the sampling wait but not that phase.)
+  Totals (this schedule; continuous support):
+    from T0: hold + evaluation wait + 2 ledger closes (G, G+1) = 1,209,600 s + 57375/64 s in this schedule (at most ~900 s over alignments) + 2 closes
+    from S:  hold + sampling wait + evaluation wait + 3 ledger closes (F, G, G+1) = 1,209,600 s + 0..~1,800 s + 3 closes
+  The third close from S is F itself: T0 = close(F) is one ledger close after the F-1 sample, so the S-anchored total counts F, G and G+1, while the T0-anchored total counts only G and G+1 (F has already closed at T0). The F+1 close (tfGotMajority executes) falls inside the hold and adds nothing; the G+2 close is not counted — the amendment applies from G+2 once the enable has executed in G+1.
+  Conditions: this envelope holds only if (initial recording) support is sampled at the first voting ledger and tallied at the first eligible flag-ledger round (quorum met), the resulting tfGotMajority pseudo-transaction is included in the agreed set and applied in F+1, and no intervening tfLostMajority is applied; and (deciding round) the quorum gate is met at the deciding flag-ledger round and the no-flag enable pseudo-transaction is included in the agreed set and applied in G+1. Without the initial recording, S can precede T0 by arbitrarily many rounds. A skipped round delays the decision to the next eligible round, so no bound holds under skipped rounds.
+
+Earliest-activation arithmetic (continuous support, default 2-week hold):
+  Anchored at T0 (close of the first flag ledger whose parent's validations show majority):
+    total = 14 days + (wait for the deciding flag ledger: close(G-1) overshoots T0 + 14d by 0..~1 flag interval, ~0..15 min) + 2 ledger closes (G and G+1; applies from G+2)
+          = 1,209,600 s + 0..~900 s + 2 closes
+  Anchored at support onset S (the moment support first reaches the required count): add the sampling wait — the support must be present in the validations for the voting ledger F-1, up to ~1 flag interval before T0 — plus the one ledger close F-1 -> F (T0 = close(F)):
+    total = 14 days + 0..~30 min (two flag-interval waits: sampling + evaluation, each at most ~one flag interval) + 3 ledger closes (F, G, G+1; applies from G+2)
+  flag ledgers inside the hold: 1,209,600 / 900 = 1344 flag ledgers
+  (the 1344 figure and the minute conversions inherit the ~15-minute approximation; the 14-day hold is exact code).
+
+Scenario SMALL — N = 5 (small test network):
+  required votes: pre-fix 3 of 5 (60.0%), post-fix 4 of 5 (80.0%)
+  S:            support first reaches the required count.
+  S .. T0:      support is sampled in the validations for the next voting ledger F-1; the majority is recorded with T0 = close(F) when the tfGotMajority pseudo-transaction executes in ledger F+1.
+  T0 .. T0+14d: support must hold at every flag-ledger tally; a tally below the required count proposes tfLostMajority and, when applied, the on-ledger majority entry is removed and the clock restarts from zero at the next passing tally.
+  T0+14d:       first flag ledger G whose parent G-1 closed at or after T0 + 14d decides enablement.
+  G+1:          EnableAmendment pseudo-transaction (no flags) executes; amendment added to the enabled set.
+  G+2:          amendment applies to transactions.
+  earliest total from T0: 14 days + 0..~15 min + 2 ledger closes.
+  earliest total from S:  14 days + 0..~30 min + 3 ledger closes (F, G, G+1).
+
+Scenario MEDIUM — N = 20 (medium network):
+  required votes: pre-fix 15 of 20 (75.0%), post-fix 14 of 20 (70.0%)
+  S:            support first reaches the required count.
+  S .. T0:      support is sampled in the validations for the next voting ledger F-1; the majority is recorded with T0 = close(F) when the tfGotMajority pseudo-transaction executes in ledger F+1.
+  T0 .. T0+14d: support must hold at every flag-ledger tally; a tally below the required count proposes tfLostMajority and, when applied, the on-ledger majority entry is removed and the clock restarts from zero at the next passing tally.
+  T0+14d:       first flag ledger G whose parent G-1 closed at or after T0 + 14d decides enablement.
+  G+1:          EnableAmendment pseudo-transaction (no flags) executes; amendment added to the enabled set.
+  G+2:          amendment applies to transactions.
+  earliest total from T0: 14 days + 0..~15 min + 2 ledger closes.
+  earliest total from S:  14 days + 0..~30 min + 3 ledger closes (F, G, G+1).
+
+Scenario LARGE — N = 35 (large network):
+  required votes: pre-fix 27 of 35 (77.1%), post-fix 24 of 35 (68.6%)
+  S:            support first reaches the required count.
+  S .. T0:      support is sampled in the validations for the next voting ledger F-1; the majority is recorded with T0 = close(F) when the tfGotMajority pseudo-transaction executes in ledger F+1.
+  T0 .. T0+14d: support must hold at every flag-ledger tally; a tally below the required count proposes tfLostMajority and, when applied, the on-ledger majority entry is removed and the clock restarts from zero at the next passing tally.
+  T0+14d:       first flag ledger G whose parent G-1 closed at or after T0 + 14d decides enablement.
+  G+1:          EnableAmendment pseudo-transaction (no flags) executes; amendment added to the enabled set.
+  G+2:          amendment applies to transactions.
+  earliest total from T0: 14 days + 0..~15 min + 2 ledger closes.
+  earliest total from S:  14 days + 0..~30 min + 3 ledger closes (F, G, G+1).
+
+Scenario fragility notes (fixed-N dissent vs expiry — see midvote_sensitivity.txt Parts B and C):
+  N = 5:  at the minimal count, one supporter FLIPPING to no breaks the majority in both branches (pre: 3-1 = 2 < 3; post: 4-1 = 3, and 3 is not > threshold 3). One supporter EXPIRING breaks it pre-fix (2 of 4, threshold 3) but NOT post-fix (3 of 4 still passes, threshold 2).
+  N = 20: one supporter flipping to no breaks the majority in both branches at the minimal count. One supporter expiring breaks it pre-fix (14 of 19, threshold 15) but NOT post-fix (13 of 19 still passes, threshold 12).
+  N = 35: one supporter flipping to no breaks the majority in both branches at the minimal count. One supporter expiring breaks it pre-fix (26 of 34, threshold 27) but NOT post-fix (23 of 34 still passes, threshold 22).
+
+Variant — minimum configured hold (15 minutes, Config.cpp:895):
+  With [amendment_majority_time] set to 15 minutes, the same sequence collapses to T0 + 900 s + 57375/64 s evaluation overshoot in the worked schedule (at most ~900 s over alignments) + 2 ledger closes, or from support onset S: 15 min + 0..~30 min + 3 ledger closes (F, G, G+1). The deciding flag ledger is 2 flag intervals after F (G = 3072 in the worked schedule; the preceding flag, 2816, fails: its parent closed 225/64 s before the deadline). The hold floor is a node-local configuration: different nodes may hold different values, and the model does not assert any network-wide value.
+
+Branch-determination procedure (how to tell which branch is live on a network, without asserting the answer):
+  1. Read the network's enabled-amendments set (ledger entry Amendments / the `feature` admin method) and check whether fixAmendmentMajorityCalc is enabled. Enabled => post-fix branch (threshold 67/100, strict >); not enabled => pre-fix branch (threshold 204/256, >=).
+  2. Cross-check against observed behaviour: at a flag ledger, compare the counted votes for a known amendment against the two candidate thresholds; the branch whose rule matches the emitted tfGotMajority / tfLostMajority outcome is the live one.
+  3. Do NOT infer the branch from the "80%" documentation phrasing: the docs describe the pre-fix rule as "more than 80%", which matches neither branch exactly (see amendment-activation-report.md).
+
+Assumptions (labelled, not measured):
+- Flag-ledger spacing ~15 minutes (xrpl.org wording). All calendar conversions of flag-ledger counts inherit this approximation; the 14-day hold itself is exact.
+- Quorum is met at every flag ledger in the scenarios; the initial tfGotMajority pseudo-transaction is included in the agreed set and applied in F+1, no intervening tfLostMajority is applied, and the no-flag enable pseudo-transaction is included in the agreed set and applied in G+1 (if validations < quorum, doVoting does not run and no majority can be recorded that round — see failure-modes.md). A skipped round leaves the on-ledger majority timestamp unchanged; wall-clock time keeps passing, so enablement can occur at the first eligible round after the deadline. The earliest-activation envelope above is conditional on all of these assumptions: under skipped rounds, or if either pseudo-transaction is not included or applied, activation is delayed and no bound holds. Without the initial recording, support onset S can precede T0 by arbitrarily many rounds.
+- Validator set and votes are constant during the hold in the earliest-activation path; any change is covered by midvote_sensitivity.txt and failure-modes.md.
